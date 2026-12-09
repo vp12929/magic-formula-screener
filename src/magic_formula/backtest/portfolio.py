@@ -26,6 +26,8 @@ class DividendRecord:
     shares: float
     dividend_per_share: float
     total_payout: float
+    reinvested: bool = False
+    reinvested_shares: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -188,26 +190,38 @@ class Portfolio:
         self,
         ticker: str,
         amount_per_share: float,
-        date: str
+        date: str,
+        reinvest_price: Optional[float] = None,
     ) -> Optional[DividendRecord]:
         """
         Credits a cash dividend payout for a held stock.
-        Adds cash to portfolio balance and creates an immutable DividendRecord.
+        Adds cash to portfolio balance, optionally reinvests it immediately into
+        the same stock (commission-free DRIP), and creates an immutable DividendRecord.
         """
         symbol = ticker.upper().strip()
         if symbol not in self.positions:
             return None
 
         position = self.positions[symbol]
+        shares_held = position.shares
         total_payout = position.credit_dividend(amount_per_share)
         self.cash += total_payout
+
+        reinvested = False
+        reinvested_shares = 0.0
+        if reinvest_price is not None and reinvest_price > 0 and total_payout > 0:
+            reinvested_shares = total_payout / float(reinvest_price)
+            self.buy(symbol, reinvested_shares, float(reinvest_price), date, fee=0.0)
+            reinvested = True
 
         record = DividendRecord(
             date=date,
             ticker=symbol,
-            shares=position.shares,
+            shares=shares_held,
             dividend_per_share=float(amount_per_share),
             total_payout=total_payout,
+            reinvested=reinvested,
+            reinvested_shares=reinvested_shares,
         )
         self.dividend_history.append(record)
         return record

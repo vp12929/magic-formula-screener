@@ -70,3 +70,38 @@ def test_backtest_engine_multi_period_rebalance():
     assert len(result.rebalance_dates) >= 2
     assert len(result.portfolio.snapshots) > 400
     assert result.metrics.benchmark_total_return_pct is not None
+
+
+def test_backtest_engine_drip_keeps_cash_invested():
+    provider = MockDataProvider()
+    screener = MagicFormulaScreener(data_provider=provider)
+    engine = BacktestEngine(screener=screener, initial_capital=100_000.0, fee_per_trade=5.0)
+
+    tickers = provider.get_all_tickers()
+    res_cash = engine.run(
+        tickers=tickers,
+        start_date="2023-01-01",
+        end_date="2024-01-01",
+        top_n=5,
+        rebalance_months=12,
+        drip=False,
+    )
+    res_drip = engine.run(
+        tickers=tickers,
+        start_date="2023-01-01",
+        end_date="2024-01-01",
+        top_n=5,
+        rebalance_months=12,
+        drip=True,
+    )
+
+    # Without DRIP, dividends sit in cash during the year (before the annual rebalance sweeps them)
+    assert res_cash.portfolio.snapshots[-2].cash > 100.0
+    # With DRIP, dividends are reinvested immediately so cash remains near 0 every day
+    assert res_drip.drip_enabled is True
+    assert all(snap.cash < 1e-4 for snap in res_drip.portfolio.snapshots)
+    assert len(res_drip.portfolio.dividend_history) > 0
+    assert all(d.reinvested for d in res_drip.portfolio.dividend_history)
+    # DRIP buys extra shares over time, so total dividends collected is >= cash mode
+    assert res_drip.portfolio.total_dividends_collected >= res_cash.portfolio.total_dividends_collected
+    res_drip.print_summary()

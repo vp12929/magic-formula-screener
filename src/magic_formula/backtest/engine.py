@@ -30,6 +30,7 @@ class BacktestResult:
     metrics: PerformanceMetrics
     rebalance_dates: List[str]
     holdings_by_period: Dict[str, List[str]] = field(default_factory=dict)
+    drip_enabled: bool = False
 
     def print_summary(self) -> None:
         """Prints a comprehensive text summary of the backtest results."""
@@ -41,7 +42,8 @@ class BacktestResult:
         if self.portfolio.dividend_history:
             total_divs = len(self.portfolio.dividend_history)
             div_cash = self.portfolio.total_dividends_collected
-            print(f"Dividends: Received {total_divs} payouts totaling ${div_cash:+,.2f} in cash income")
+            mode_note = " (reinvested immediately via DRIP)" if self.drip_enabled else " in cash income"
+            print(f"Dividends: Received {total_divs} payouts totaling ${div_cash:+,.2f}{mode_note}")
         print(f"Total Rebalance Events: {len(self.rebalance_dates)}")
         for d in self.rebalance_dates:
             stocks = self.holdings_by_period.get(d, [])
@@ -79,6 +81,7 @@ class BacktestEngine:
         benchmark_ticker: str = "SPY",
         price_history_df: Optional[pd.DataFrame] = None,
         dividend_history_df: Optional[pd.DataFrame] = None,
+        drip: bool = False,
     ) -> BacktestResult:
         """
         Executes the historical backtest simulation.
@@ -91,6 +94,7 @@ class BacktestEngine:
         :param benchmark_ticker: Benchmark symbol (default SPY).
         :param price_history_df: Optional pre-loaded DataFrame of closing prices.
         :param dividend_history_df: Optional pre-loaded DataFrame of cash dividend amounts per share.
+        :param drip: If True, immediately reinvests cash dividends into the paying stock (commission-free).
         """
         # 1. Fetch or generate historical price and dividend matrices
         if price_history_df is None:
@@ -133,12 +137,19 @@ class BacktestEngine:
             if dividend_history_df is not None and dt_idx < len(dividend_history_df):
                 div_series = dividend_history_df.iloc[dt_idx].to_dict()
                 for held_sym in list(portfolio.positions.keys()):
-                    div_amount = float(div_series.get(held_sym, 0.0) or 0.0)
+                    raw_div = div_series.get(held_sym, 0.0)
+                    div_amount = 0.0 if (raw_div is None or pd.isna(raw_div)) else float(raw_div)
                     if div_amount > 0:
+                        reinvest_price = None
+                        if drip:
+                            px = current_prices.get(held_sym)
+                            if px is not None and not pd.isna(px) and px > 0:
+                                reinvest_price = float(px)
                         portfolio.credit_dividend(
                             ticker=held_sym,
                             amount_per_share=div_amount,
                             date=date_str,
+                            reinvest_price=reinvest_price,
                         )
 
             # --- B. EXECUTE REBALANCING ---
@@ -192,6 +203,7 @@ class BacktestEngine:
             metrics=metrics,
             rebalance_dates=rebalance_dates,
             holdings_by_period=holdings_by_period,
+            drip_enabled=drip,
         )
 
     # -------------------------------------------------------------

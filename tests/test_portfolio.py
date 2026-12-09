@@ -115,3 +115,30 @@ def test_portfolio_dividends():
     assert port.total_fees_paid == 10.0
     assert pytest.approx(port.total_net_benefit, 0.01) == 90.0
     assert pytest.approx(port.capital_gains_profit, 0.01) == 0.0
+
+
+def test_portfolio_dividends_with_drip():
+    port = Portfolio(initial_capital=10_000.0)
+    # Invest 100% into AAPL: 100 shares at $100 (Cash = $0)
+    port.buy("AAPL", shares=100.0, price=100.0, date="2025-01-01", fee=0.0)
+    assert port.cash == 0.0
+
+    # AAPL pays $2.00/share ($200 payout) and current price is $100 -> buys 2.0 extra shares
+    div_rec = port.credit_dividend(
+        "AAPL", amount_per_share=2.00, date="2025-03-15", reinvest_price=100.0
+    )
+    assert div_rec is not None
+    assert div_rec.shares == 100.0
+    assert div_rec.total_payout == 200.0
+    assert div_rec.reinvested is True
+    assert pytest.approx(div_rec.reinvested_shares, 0.0001) == 2.0
+    assert pytest.approx(port.cash, 0.0001) == 0.0
+    assert pytest.approx(port.positions["AAPL"].shares, 0.0001) == 102.0
+    assert port.total_fees_paid == 0.0
+
+    # Price rises to $110 -> 102 * 110 = $11,220 equity
+    port.update_prices({"AAPL": 110.0})
+    assert pytest.approx(port.total_equity, 0.01) == 11_220.0
+    assert pytest.approx(port.total_net_benefit, 0.01) == 1_220.0
+    assert pytest.approx(port.total_dividends_collected, 0.01) == 200.0
+    assert pytest.approx(port.capital_gains_profit, 0.01) == 1_020.0

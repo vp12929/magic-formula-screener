@@ -63,12 +63,15 @@ python main.py --provider mock --compare
 # Offline backtest (2023 - 2025 with mock universe)
 python main.py --provider mock --backtest
 
-# Live historical backtest against S&P 500 (SPY benchmark)
-python main.py --provider yahoo --backtest --start-date 2023-01-01 --end-date 2024-01-01 --limit 10 --top 5 --export-csv
+# Offline backtest with immediate dividend reinvestment (DRIP)
+python main.py --provider mock --backtest --drip
+
+# Live historical backtest against S&P 500 (SPY benchmark) with DRIP
+python main.py --provider yahoo --backtest --drip --start-date 2023-01-01 --end-date 2024-01-01 --limit 10 --top 5 --export-csv
 ```
 
 ### 5. Running Unit Tests
 ```bash
 pytest -v tests/
 ```
-*(All 26 unit tests pass across models, filters, providers, portfolio, analyzer, and backtest engine).*
+*(All 28 unit tests pass across models, filters, providers, portfolio, analyzer, and backtest engine).*

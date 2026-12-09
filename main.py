@@ -142,6 +142,11 @@ def main():
         default="SPY",
         help="Benchmark symbol for backtesting (e.g. SPY). Default: SPY",
     )
+    parser.add_argument(
+        "--drip",
+        action="store_true",
+        help="Dividend Reinvestment Plan: immediately reinvest cash dividends into the paying stock (commission-free).",
+    )
 
     args = parser.parse_args()
 
@@ -193,7 +198,7 @@ def main():
     if args.backtest:
         print(f"Initializing Backtest Engine with ${args.capital:,.2f} initial capital...")
         print(f"Simulation Period: {args.start_date} to {args.end_date} | Rebalancing Every {args.rebalance_months} Months")
-        print(f"Benchmark: {args.benchmark} | Basket Size: Top {args.top} Stocks")
+        print(f"Benchmark: {args.benchmark} | Basket Size: Top {args.top} Stocks | DRIP: {'ON' if args.drip else 'OFF'}")
 
         engine = BacktestEngine(
             screener=screener,
@@ -209,6 +214,7 @@ def main():
             top_n=args.top,
             rebalance_months=args.rebalance_months,
             benchmark_ticker=args.benchmark,
+            drip=args.drip,
         )
 
         result.print_summary()
