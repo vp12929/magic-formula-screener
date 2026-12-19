@@ -34,7 +34,30 @@ from magic_formula.filters.chain import FilterChain
 from magic_formula.screener import MagicFormulaScreener
 from magic_formula.reporters.console import ConsoleReporter
 from magic_formula.reporters.csv_reporter import CsvReporter
-from magic_formula.backtest.engine import BacktestEngine
+from magic_formula.backtest.engine import BacktestEngine, BacktestResult
+from magic_formula.backtest.optimizer import BasketSizeOptimizer
+
+
+def _export_equity_curve_csv(result: BacktestResult, csv_path: Path = Path("backtest_equity_curve.csv")) -> None:
+    """Exports daily strategy and benchmark equity curve to CSV."""
+    with open(csv_path, mode="w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            "Date", "Cash", "Holdings_Value", "Strategy_Total_Equity",
+            "Strategy_Return_Pct", "Benchmark_Equity", "Benchmark_Return_Pct",
+        ])
+        for idx, snap in enumerate(result.portfolio.snapshots):
+            bm_snap = result.benchmark_snapshots[idx] if idx < len(result.benchmark_snapshots) else None
+            writer.writerow([
+                snap.date,
+                round(snap.cash, 2),
+                round(snap.holdings_value, 2),
+                round(snap.total_equity, 2),
+                round(snap.cumulative_return_pct * 100, 2),
+                round(bm_snap.total_equity, 2) if bm_snap else "N/A",
+                round(bm_snap.cumulative_return_pct * 100, 2) if bm_snap else "N/A",
+            ])
+    print(f"Equity curve exported successfully to: {csv_path.resolve()}")
 
 
 def main():
@@ -147,24 +170,50 @@ def main():
         action="store_true",
         help="Dividend Reinvestment Plan: immediately reinvest cash dividends into the paying stock (commission-free).",
     )
+    parser.add_argument(
+        "--optimize-top",
+        nargs=3,
+        type=int,
+        metavar=("START", "END", "STEP"),
+        default=None,
+        help="Sweep basket sizes in backtest mode from START to END by STEP (e.g. --optimize-top 10 50 10).",
+    )
+    parser.add_argument(
+        "--optimize-by",
+        choices=["sharpe", "cagr", "return", "alpha"],
+        default="sharpe",
+        help="Metric to maximize when using --optimize-top. Default: sharpe",
+    )
 
     args = parser.parse_args()
 
+    if args.optimize_top is not None:
+        args.backtest = True
+        opt_start, opt_end, opt_step = args.optimize_top
+        try:
+            BasketSizeOptimizer.build_top_n_grid(opt_start, opt_end, opt_step)
+        except ValueError as err:
+            parser.error(f"Invalid --optimize-top range: {err}")
+        required_top = opt_end
+    else:
+        required_top = args.top
+
     # CLI Validation: Ensure candidate pool is large enough for desired top results
-    if args.limit < args.top:
+    if args.limit < required_top:
         parser.error(
-            f"--limit ({args.limit}) must be greater than or equal to --top ({args.top}). "
-            f"You cannot select the top {args.top} stocks from a candidate pool of only {args.limit}."
+            f"--limit ({args.limit}) must be greater than or equal to {required_top}. "
+            f"You cannot select the top {required_top} stocks from a candidate pool of only {args.limit}."
         )
 
     mode_title = "HISTORICAL BACKTESTER" if args.backtest else "STOCK SCREENER"
+    top_display = f"{args.optimize_top[0]}..{args.optimize_top[1]} (step {args.optimize_top[2]})" if args.optimize_top else str(args.top)
     print("=" * 80)
     print(f" MAGIC FORMULA {mode_title} (Joel Greenblatt)")
-    print(f" Provider: {args.provider.upper()} | Universe: {args.universe.upper()} | Top Results: {args.top}")
-    if args.limit < int(args.top * 1.3):
+    print(f" Provider: {args.provider.upper()} | Universe: {args.universe.upper()} | Top Results: {top_display}")
+    if args.limit < int(required_top * 1.3):
         print(
             f" Advisory: Sector filters exclude ~20-30% of stocks. With --limit {args.limit}, you might "
-            f"receive fewer than {args.top} qualifying stocks. (Recommended: --limit >= {int(args.top * 1.3)})"
+            f"receive fewer than {required_top} qualifying stocks. (Recommended: --limit >= {int(required_top * 1.3)})"
         )
     print("=" * 80)
 
@@ -198,7 +247,6 @@ def main():
     if args.backtest:
         print(f"Initializing Backtest Engine with ${args.capital:,.2f} initial capital...")
         print(f"Simulation Period: {args.start_date} to {args.end_date} | Rebalancing Every {args.rebalance_months} Months")
-        print(f"Benchmark: {args.benchmark} | Basket Size: Top {args.top} Stocks | DRIP: {'ON' if args.drip else 'OFF'}")
 
         engine = BacktestEngine(
             screener=screener,
@@ -207,35 +255,64 @@ def main():
             fee_per_trade=5.0,
         )
 
-        result = engine.run(
-            tickers=tickers,
-            start_date=args.start_date,
-            end_date=args.end_date,
-            top_n=args.top,
-            rebalance_months=args.rebalance_months,
-            benchmark_ticker=args.benchmark,
-            drip=args.drip,
-        )
+        if args.optimize_top is not None:
+            opt_start, opt_end, opt_step = args.optimize_top
+            print(f"Benchmark: {args.benchmark} | Optimizing Top N: {opt_start}..{opt_end} (step {opt_step}) by {args.optimize_by.upper()} | DRIP: {'ON' if args.drip else 'OFF'}")
+            optimizer = BasketSizeOptimizer(engine=engine, objective=args.optimize_by)
+            report = optimizer.optimize(
+                tickers=tickers,
+                start_top=opt_start,
+                end_top=opt_end,
+                step=opt_step,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                rebalance_months=args.rebalance_months,
+                benchmark_ticker=args.benchmark,
+                drip=args.drip,
+            )
+            report.print_summary()
 
-        result.print_summary()
-
-        if args.export_csv:
-            csv_path = Path("backtest_equity_curve.csv")
-            with open(csv_path, mode="w", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                writer.writerow(["Date", "Cash", "Holdings_Value", "Strategy_Total_Equity", "Strategy_Return_Pct", "Benchmark_Equity", "Benchmark_Return_Pct"])
-                for idx, snap in enumerate(result.portfolio.snapshots):
-                    bm_snap = result.benchmark_snapshots[idx] if idx < len(result.benchmark_snapshots) else None
+            if args.export_csv:
+                opt_csv = Path("backtest_optimization_summary.csv")
+                with open(opt_csv, mode="w", newline="", encoding="utf-8") as f:
+                    writer = csv.writer(f)
                     writer.writerow([
-                        snap.date,
-                        round(snap.cash, 2),
-                        round(snap.holdings_value, 2),
-                        round(snap.total_equity, 2),
-                        round(snap.cumulative_return_pct * 100, 2),
-                        round(bm_snap.total_equity, 2) if bm_snap else "N/A",
-                        round(bm_snap.cumulative_return_pct * 100, 2) if bm_snap else "N/A",
+                        "Top_N", "Avg_Held", "Ending_Equity", "Total_Return_Pct",
+                        "CAGR_Pct", "Volatility_Pct", "Sharpe_Ratio", "Max_Drawdown_Pct",
+                        "Alpha_Pct", "Is_Best",
                     ])
-            print(f"Equity curve exported successfully to: {csv_path.resolve()}")
+                    for entry in report.entries:
+                        m = entry.result.metrics
+                        writer.writerow([
+                            entry.requested_top_n,
+                            round(entry.avg_held, 1),
+                            round(m.ending_equity, 2),
+                            round(m.total_return_pct * 100, 2),
+                            round(m.cagr * 100, 2),
+                            round(m.annualized_volatility * 100, 2),
+                            round(m.sharpe_ratio, 2),
+                            round(m.max_drawdown_pct * 100, 2),
+                            round(m.alpha * 100, 2) if m.alpha is not None else "N/A",
+                            entry.requested_top_n == report.best_entry.requested_top_n,
+                        ])
+                print(f"Optimization summary exported successfully to: {opt_csv.resolve()}")
+                _export_equity_curve_csv(report.best_entry.result)
+        else:
+            print(f"Benchmark: {args.benchmark} | Basket Size: Top {args.top} Stocks | DRIP: {'ON' if args.drip else 'OFF'}")
+            result = engine.run(
+                tickers=tickers,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                top_n=args.top,
+                rebalance_months=args.rebalance_months,
+                benchmark_ticker=args.benchmark,
+                drip=args.drip,
+            )
+
+            result.print_summary()
+
+            if args.export_csv:
+                _export_equity_curve_csv(result)
 
     else:
         # Standard Screener mode

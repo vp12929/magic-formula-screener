@@ -98,7 +98,7 @@ class BacktestEngine:
         """
         # 1. Fetch or generate historical price and dividend matrices
         if price_history_df is None:
-            price_history_df, dividend_history_df = self._fetch_price_and_dividend_history(
+            price_history_df, dividend_history_df = self.fetch_market_data(
                 tickers=tickers,
                 benchmark=benchmark_ticker,
                 start_date=start_date,
@@ -225,6 +225,21 @@ class BacktestEngine:
                 last_dt = curr_dt
 
         return rebalance_dates
+
+    def fetch_market_data(
+        self,
+        tickers: List[str],
+        benchmark: str,
+        start_date: str,
+        end_date: str,
+    ) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        """Fetches live prices and dividends via yfinance or creates synthetic series for mock mode."""
+        return self._fetch_price_and_dividend_history(
+            tickers=tickers,
+            benchmark=benchmark,
+            start_date=start_date,
+            end_date=end_date,
+        )
 
     def _fetch_price_and_dividend_history(
         self,

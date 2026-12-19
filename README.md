@@ -68,10 +68,13 @@ python main.py --provider mock --backtest --drip
 
 # Live historical backtest against S&P 500 (SPY benchmark) with DRIP
 python main.py --provider yahoo --backtest --drip --start-date 2023-01-01 --end-date 2024-01-01 --limit 10 --top 5 --export-csv
+
+# Sweep basket sizes (e.g. 10 to 50 with step 10) to find best Sharpe Ratio
+python main.py --provider yahoo --universe sp500 --limit 100 --backtest --drip --optimize-top 10 50 10 --optimize-by sharpe --export-csv
 ```
 
 ### 5. Running Unit Tests
 ```bash
 pytest -v tests/
 ```
-*(All 28 unit tests pass across models, filters, providers, portfolio, analyzer, and backtest engine).*
+*(All 32 unit tests pass across models, filters, providers, portfolio, analyzer, backtest engine, and optimizer).*
