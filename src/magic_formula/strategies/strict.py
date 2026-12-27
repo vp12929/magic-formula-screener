@@ -32,11 +32,8 @@ class StrictMagicFormulaStrategy(BaseRankingStrategy):
             raise ValueError(f"Company {company.ticker} has no financial data.")
 
         fin = company.financials
-        return MetricScores(
+        return self._build_scores(
+            fin=fin,
             earnings_yield=fin.earnings_yield,
             return_on_capital=fin.return_on_capital,
-            return_on_invested_capital=fin.return_on_assets,
-            pe_ratio=fin.pe_ratio,
-            ev_to_ebitda=fin.ev_to_ebitda,
-            dividend_yield=fin.dividend_yield,
         )

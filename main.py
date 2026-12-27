@@ -30,6 +30,8 @@ from magic_formula.providers.yahoo import YahooFinanceProvider
 from magic_formula.providers.universes import UniverseLoader
 from magic_formula.strategies.strict import StrictMagicFormulaStrategy
 from magic_formula.strategies.proxy import ProxyRankingStrategy
+from magic_formula.strategies.fcf import FreeCashFlowMagicFormulaStrategy
+from magic_formula.strategies.momentum import MomentumMagicFormulaStrategy
 from magic_formula.filters.chain import FilterChain
 from magic_formula.screener import MagicFormulaScreener
 from magic_formula.reporters.console import ConsoleReporter
@@ -90,9 +92,9 @@ def main():
     )
     parser.add_argument(
         "--strategy",
-        choices=["strict", "proxy"],
+        choices=["strict", "proxy", "fcf", "momentum"],
         default="strict",
-        help="Ranking strategy to use (ignored if --compare is set). Default: strict",
+        help="Ranking strategy: 'strict' (EBIT/EV), 'proxy' (ROA & 1/PE), 'fcf' (FCF/EV), or 'momentum' (3-factor + 12M momentum). Default: strict",
     )
     parser.add_argument(
         "--compare",
@@ -122,6 +124,12 @@ def main():
         type=str,
         default="10M",
         help="Minimum Tangible Capital Employed (Net Working Capital + Net Fixed Assets) in USD (e.g. 10M, 25M). Default: 10M",
+    )
+    parser.add_argument(
+        "--max-debt-to-ebit",
+        type=float,
+        default=None,
+        help="Maximum Net Debt / EBIT leverage ratio (e.g. 4.0) to exclude debt-heavy value traps. Default: None",
     )
     parser.add_argument(
         "--export-csv",
@@ -234,8 +242,15 @@ def main():
         max_market_cap=args.max_mcap,
         min_capital_employed=args.min_capital_employed,
         cap_tier=args.cap_tier,
+        max_net_debt_to_ebit=args.max_debt_to_ebit,
     )
-    strategy = StrictMagicFormulaStrategy() if args.strategy == "strict" else ProxyRankingStrategy()
+    strategy_map = {
+        "strict": StrictMagicFormulaStrategy,
+        "proxy": ProxyRankingStrategy,
+        "fcf": FreeCashFlowMagicFormulaStrategy,
+        "momentum": MomentumMagicFormulaStrategy,
+    }
+    strategy = strategy_map[args.strategy]()
 
     screener = MagicFormulaScreener(
         data_provider=data_provider,

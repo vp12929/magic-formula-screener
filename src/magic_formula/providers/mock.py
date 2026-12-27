@@ -63,6 +63,12 @@ class MockDataProvider(BaseDataProvider):
             ("TINY2", "Nano Solar Tech", "Technology", "Solar", 35_000_000, 7_000_000, 30_000_000, 5_500_000, 8_000_000, 12_000_000, 5_000_000, 4_000_000, 20_000_000, 2_000_000, 14_000_000, 7_000_000),
         ]
 
+        mock_momentum = {
+            "AAPL": 0.22, "GOOGL": 0.28, "MSFT": 0.24, "NVDA": 0.65, "UNH": 0.14,
+            "COST": 0.30, "PG": 0.10, "HD": 0.16, "ABBV": 0.18, "NKE": -0.12,
+            "TXN": 0.19, "LOW": 0.15, "PFE": -0.18, "BMY": -0.08, "VZ": 0.06,
+        }
+
         db: Dict[str, Company] = {}
         for row in raw_data:
             (ticker, name, sector, industry, mcap, ebit, ev, net_inc, ebitda,
@@ -74,12 +80,15 @@ class MockDataProvider(BaseDataProvider):
                 market_cap=float(mcap),
                 net_income=float(net_inc),
                 ebitda=float(ebitda),
+                free_cash_flow=float(ebit) * 0.78,
                 dividend_yield=0.025 if sector not in ["Technology"] else 0.008,
+                momentum_12m=mock_momentum.get(ticker, 0.10),
                 current_assets=float(curr_assets),
                 current_liabilities=float(curr_liab),
                 net_fixed_assets=float(fixed_assets),
                 total_assets=float(tot_assets),
                 total_debt=float(tot_debt),
+                short_term_debt=float(tot_debt) * 0.15,
                 total_equity=float(tot_equity),
                 cash_and_equivalents=float(cash),
             )

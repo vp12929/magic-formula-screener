@@ -7,6 +7,8 @@ from magic_formula.models.financials import FinancialStatement
 from magic_formula.models.company import Company
 from magic_formula.strategies.strict import StrictMagicFormulaStrategy
 from magic_formula.strategies.proxy import ProxyRankingStrategy
+from magic_formula.strategies.fcf import FreeCashFlowMagicFormulaStrategy
+from magic_formula.strategies.momentum import MomentumMagicFormulaStrategy
 
 
 @pytest.fixture
@@ -91,3 +93,37 @@ def test_polymorphism_strategy_swap(sample_companies):
     assert strict_strat.name.startswith("Strict")
     assert proxy_strat.name.startswith("Proxy")
     assert len(strict_ranked) == len(proxy_ranked) == 3
+
+
+def test_fcf_and_momentum_strategies():
+    # C1: High FCF (180 / 1000 = 18%), high ROC, negative momentum (-10%)
+    c1 = Company(
+        ticker="CASH_COW", name="Cash Cow", sector="Tech",
+        financials=FinancialStatement(
+            ebit=120.0, free_cash_flow=180.0, enterprise_value=1000.0, market_cap=950.0, net_income=100.0,
+            current_assets=200.0, current_liabilities=100.0, net_fixed_assets=100.0,
+            momentum_12m=-0.10,
+        )
+    )
+    # C2: Lower FCF (50 / 1000 = 5%), higher EBIT (150), strong momentum (+45%)
+    c2 = Company(
+        ticker="MOMO_STAR", name="Momentum Star", sector="Tech",
+        financials=FinancialStatement(
+            ebit=150.0, free_cash_flow=50.0, enterprise_value=1000.0, market_cap=950.0, net_income=90.0,
+            current_assets=300.0, current_liabilities=100.0, net_fixed_assets=200.0,
+            momentum_12m=0.45,
+        )
+    )
+
+    fcf_strat = FreeCashFlowMagicFormulaStrategy()
+    fcf_ranked = fcf_strat.rank_companies([c1, c2])
+    assert fcf_ranked[0].ticker == "CASH_COW"
+    assert pytest.approx(fcf_ranked[0].scores.earnings_yield, 0.001) == 0.18
+
+    mom_strat = MomentumMagicFormulaStrategy()
+    mom_ranked = mom_strat.rank_companies([c1, c2])
+    assert all(r.momentum_rank is not None for r in mom_ranked)
+    # C2 is rank 1 on EY (15% > 12%) and rank 1 on Momentum (+45% > -10%), rank 2 on ROC -> combined 4 vs 5
+    assert mom_ranked[0].ticker == "MOMO_STAR"
+    assert mom_ranked[0].momentum_rank == 1
+    assert mom_ranked[0].combined_rank == 4

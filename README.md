@@ -15,7 +15,10 @@ Joel Greenblatt's Magic Formula ranks companies based on two fundamental metrics
 ### Screening & Portfolio Rules:
 - **Excludes Financials & Utilities**: Due to distinct debt/capital structures.
 - **Market Capitalization Limits**: Filters micro-caps ($\ge \$50\text{M}$ default) or targets specific tiers (`small`, `mid`, `large`).
-- **Tangible Capital Employed Limit**: Requires a minimum physical/working capital ($\ge \$10\text{M}$ default) to prevent distorted ROC calculations on asset-stripped firms.
+- **Tangible Capital Employed Limit**: Requires a minimum physical/working capital ($\ge \$10\text{M}$ default) using Greenblatt operational NWC `(Current Assets - Cash) - (Current Liabilities - Short-Term Debt)`.
+- **Leverage Safety Filter (Optional)**: `--max-debt-to-ebit` excludes debt-heavy value traps (e.g., Net Debt / EBIT > 4.0x).
+- **Strategies**: Supports `strict` (EBIT/EV & ROC), `proxy` (1/PE & ROA), `fcf` (Free Cash Flow / EV & ROC), and `momentum` (3-factor Value + Quality + 12M Momentum).
+- **Trailing 12 Months (TTM)**: `YahooFinanceProvider` sums the 4 latest quarterly reports (with annual fallback) and uses the latest quarterly balance sheet.
 - **Ranking**: Companies are ranked on both EY and ROC. The two ranks are added to form the **Combined Rank**. Stocks with the lowest combined score are the top picks.
 - **Annual Rebalancing**: Hold equal-weight positions for 12 months, sell non-qualifying stocks, and rotate into new top picks.
 - **Cash Dividend Accounting**: Automatically tracks cash dividend distributions on ex-dates, crediting cash balances and calculating Total Net Benefit ($\text{Capital Gains} + \text{Dividends} - \text{Fees}$).
@@ -30,10 +33,10 @@ Joel Greenblatt's Magic Formula ranks companies based on two fundamental metrics
 | **Single Responsibility Principle** | [`src/magic_formula/backtest/analyzer.py`](file:///src/magic_formula/backtest/analyzer.py) | `PerformanceAnalyzer` produces the Net Benefit breakdown ($\text{Capital Gains} + \text{Dividends} - \text{Fees}$) and risk analytics. |
 | **Facade & Coordinator** | [`src/magic_formula/backtest/engine.py`](file:///src/magic_formula/backtest/engine.py) | `BacktestEngine` coordinates the Screener, Data Providers, Portfolio, Dividends, and Analyzer over simulation timelines. |
 | **Configurable Rule Objects & Factory** | [`src/magic_formula/filters/market_cap.py`](file:///src/magic_formula/filters/market_cap.py) | `MarketCapFilter.from_tier()` constructs preset tier filters; accepts friendly strings like `50M` or `2B`. |
-| **Domain Quality Filters** | [`src/magic_formula/filters/capital_employed.py`](file:///src/magic_formula/filters/capital_employed.py) | `MinCapitalEmployedFilter` ensures qualifying companies have tangible operational capital. |
-| **Strategy Pattern** | [`src/magic_formula/strategies/`](file:///src/magic_formula/strategies/) | `BaseRankingStrategy` abstract class with `StrictMagicFormulaStrategy` and `ProxyRankingStrategy` implementations. |
-| **Polymorphism & DIP** | [`src/magic_formula/providers/`](file:///src/magic_formula/providers/) | `BaseDataProvider` interface with `MockDataProvider` (offline) and `YahooFinanceProvider` (live market data). |
-| **Composite & Open/Closed** | [`src/magic_formula/filters/`](file:///src/magic_formula/filters/) | `FilterChain` composing `SectorFilter`, `MarketCapFilter`, `PositiveEarningsFilter`, and `MinCapitalEmployedFilter`. |
+| **Domain Quality Filters** | [`src/magic_formula/filters/`](file:///src/magic_formula/filters/) | `MinCapitalEmployedFilter` ensures tangible operational capital; `LeverageFilter` rejects debt-heavy value traps. |
+| **Strategy Pattern** | [`src/magic_formula/strategies/`](file:///src/magic_formula/strategies/) | `BaseRankingStrategy` with `StrictMagicFormulaStrategy`, `ProxyRankingStrategy`, `FreeCashFlowMagicFormulaStrategy`, and `MomentumMagicFormulaStrategy`. |
+| **Polymorphism & DIP** | [`src/magic_formula/providers/`](file:///src/magic_formula/providers/) | `BaseDataProvider` interface with `MockDataProvider` (offline) and TTM `YahooFinanceProvider` (live market data). |
+| **Composite & Open/Closed** | [`src/magic_formula/filters/`](file:///src/magic_formula/filters/) | `FilterChain` composing `SectorFilter`, `MarketCapFilter`, `PositiveEarningsFilter`, `MinCapitalEmployedFilter`, and optional `LeverageFilter`. |
 
 ---
 
@@ -53,9 +56,16 @@ python main.py --provider mock --cap-tier mid
 python main.py --provider mock --min-mcap 500M --max-mcap 5B --min-capital-employed 25M
 ```
 
-### 3. Side-by-Side Strategy Comparison (Strict vs. Modern Proxy)
+### 3. Alternative Formulas, Leverage Filter & Comparison
 ```bash
+# Side-by-side Strict vs. Proxy comparison
 python main.py --provider mock --compare
+
+# Free Cash Flow Magic Formula excluding high-debt companies (Net Debt / EBIT > 4x)
+python main.py --provider yahoo --universe sp500 --limit 100 --top 40 --strategy fcf --max-debt-to-ebit 4.0
+
+# 3-Factor Magic Formula + 12M Momentum
+python main.py --provider yahoo --universe sp500 --limit 100 --top 40 --strategy momentum --max-debt-to-ebit 4.0
 ```
 
 ### 4. Historical Backtesting Simulation
@@ -77,4 +87,4 @@ python main.py --provider yahoo --universe sp500 --limit 100 --backtest --drip -
 ```bash
 pytest -v tests/
 ```
-*(All 32 unit tests pass across models, filters, providers, portfolio, analyzer, backtest engine, and optimizer).*
+*(All 36 unit tests pass across models, filters, providers, strategies, portfolio, analyzer, backtest engine, and optimizer).*

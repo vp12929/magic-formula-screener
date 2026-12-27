@@ -24,7 +24,9 @@ class FinancialStatement:
     market_cap: float               # Total equity market value
     net_income: float               # Bottom-line profit
     ebitda: Optional[float] = None  # EBIT + Depreciation & Amortization
+    free_cash_flow: Optional[float] = None  # Operating Cash Flow - CapEx
     dividend_yield: Optional[float] = None  # Annual dividend yield as a decimal (e.g. 0.025 = 2.5%)
+    momentum_12m: Optional[float] = None    # 12-month price return as a decimal (e.g. 0.20 = +20%)
     
     # Balance Sheet figures for Greenblatt ROC calculation
     current_assets: float = 0.0
@@ -32,16 +34,28 @@ class FinancialStatement:
     net_fixed_assets: float = 0.0   # Net Property, Plant & Equipment (PPE)
     total_assets: float = 0.0
     total_debt: float = 0.0
+    short_term_debt: float = 0.0
     total_equity: float = 0.0
     cash_and_equivalents: float = 0.0
 
     @property
+    def operating_current_assets(self) -> float:
+        """Current Assets excluding cash & equivalents (non-operating cash)."""
+        return max(0.0, self.current_assets - self.cash_and_equivalents)
+
+    @property
+    def operating_current_liabilities(self) -> float:
+        """Current Liabilities excluding short-term debt (financing item)."""
+        return max(0.0, self.current_liabilities - self.short_term_debt)
+
+    @property
     def net_working_capital(self) -> float:
         """
-        Net Working Capital (NWC) = Current Assets - Current Liabilities.
-        Represents the operational liquidity available in the short term.
+        Greenblatt Operational Net Working Capital:
+            (Current Assets - Cash) - (Current Liabilities - Short-Term Debt)
+        When cash and short-term debt are 0, equals Current Assets - Current Liabilities.
         """
-        return self.current_assets - self.current_liabilities
+        return self.operating_current_assets - self.operating_current_liabilities
 
     @property
     def capital_employed(self) -> float:
@@ -52,6 +66,18 @@ class FinancialStatement:
         """
         tangible_capital = self.net_fixed_assets + self.net_working_capital
         return tangible_capital if tangible_capital > 0 else 1.0
+
+    @property
+    def net_debt(self) -> float:
+        """Net Debt = Total Debt - Cash and Equivalents."""
+        return self.total_debt - self.cash_and_equivalents
+
+    @property
+    def net_debt_to_ebit(self) -> Optional[float]:
+        """Leverage ratio: Net Debt / EBIT (None if EBIT <= 0)."""
+        if self.ebit <= 0:
+            return None
+        return self.net_debt / self.ebit
 
     # -------------------------------------------------------------
     # 1. Strict Greenblatt Magic Formula Metrics
@@ -73,6 +99,16 @@ class FinancialStatement:
         Measures how efficiently the company generates profits from its operational assets.
         """
         return self.ebit / self.capital_employed
+
+    @property
+    def fcf_yield(self) -> float:
+        """
+        Free Cash Flow Yield = Free Cash Flow / Enterprise Value (EV).
+        Falls back to 0.0 if FCF is unavailable or EV <= 0.
+        """
+        if self.free_cash_flow is None or self.enterprise_value <= 0:
+            return 0.0
+        return self.free_cash_flow / self.enterprise_value
 
     # -------------------------------------------------------------
     # 2. Modern Proxy Metrics (For Comparison & Analysis)

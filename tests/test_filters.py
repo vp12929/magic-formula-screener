@@ -9,6 +9,7 @@ from magic_formula.filters.sector import SectorFilter
 from magic_formula.filters.market_cap import MarketCapFilter
 from magic_formula.filters.profitability import PositiveEarningsFilter
 from magic_formula.filters.capital_employed import MinCapitalEmployedFilter
+from magic_formula.filters.leverage import LeverageFilter
 from magic_formula.filters.chain import FilterChain
 from magic_formula.filters.helpers import parse_currency
 
@@ -113,3 +114,36 @@ def test_filter_chain():
 
     assert chain.passes(valid_company) is True
     assert chain.passes(bank_company) is False
+
+
+def test_leverage_filter_and_chain_integration():
+    lev_filter = LeverageFilter(max_net_debt_to_ebit=4.0)
+
+    # Low leverage: Net Debt = 300 - 100 = 200, EBIT = 100 -> 2.0x (passes)
+    safe_company = Company(
+        ticker="SAFE", name="Safe Corp", sector="Technology", market_cap=500_000_000.0,
+        financials=FinancialStatement(
+            ebit=100.0, enterprise_value=1000.0, market_cap=800.0, net_income=70.0,
+            total_debt=300.0, cash_and_equivalents=100.0,
+            net_fixed_assets=25_000_000.0, current_assets=20_000_000.0, current_liabilities=10_000_000.0,
+        )
+    )
+    # High leverage: Net Debt = 700 - 50 = 650, EBIT = 100 -> 6.5x (rejected)
+    debt_trap = Company(
+        ticker="TRAP", name="Debt Trap Corp", sector="Technology", market_cap=500_000_000.0,
+        financials=FinancialStatement(
+            ebit=100.0, enterprise_value=1000.0, market_cap=350.0, net_income=30.0,
+            total_debt=700.0, cash_and_equivalents=50.0,
+            net_fixed_assets=25_000_000.0, current_assets=20_000_000.0, current_liabilities=10_000_000.0,
+        )
+    )
+
+    assert lev_filter.passes(safe_company) is True
+    assert lev_filter.passes(debt_trap) is False
+    assert "exceeds max allowed" in lev_filter.rejection_reason(debt_trap)
+
+    chain = FilterChain.default_magic_formula_chain(
+        min_market_cap="50M", min_capital_employed="10M", max_net_debt_to_ebit=4.0
+    )
+    assert chain.passes(safe_company) is True
+    assert chain.passes(debt_trap) is False

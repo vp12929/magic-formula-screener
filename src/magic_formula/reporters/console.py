@@ -35,12 +35,14 @@ class ConsoleReporter(BaseReporter):
             roc_pct = f"{r.scores.return_on_capital * 100:.1f}%"
             pe_str = f"{r.scores.pe_ratio:.1f}" if r.scores.pe_ratio else "N/A"
             div_str = f"{r.dividend_yield * 100:.1f}%" if r.dividend_yield else "N/A"
+            lev_str = f"{r.scores.net_debt_to_ebit:.1f}x" if r.scores.net_debt_to_ebit is not None else "N/A"
+            mom_str = f"{r.scores.momentum_12m * 100:+.1f}%" if r.scores.momentum_12m is not None else "N/A"
 
             table_data.append([
                 r.combined_rank,
                 r.ticker,
-                r.name[:22],
-                r.sector[:18],
+                r.name[:18],
+                r.sector[:14],
                 mcap_str,
                 ey_pct,
                 r.ey_rank,
@@ -48,11 +50,14 @@ class ConsoleReporter(BaseReporter):
                 r.roc_rank,
                 pe_str,
                 div_str,
+                lev_str,
+                mom_str,
             ])
 
         headers = [
-            "Comb. Rank", "Ticker", "Company Name", "Sector",
-            "Mkt Cap", "EY (EBIT/EV)", "EY Rank", "ROC (Capital)", "ROC Rank", "P/E", "Div. Yield"
+            "Comb. Rank", "Ticker", "Company", "Sector",
+            "Mkt Cap", "Value Yield", "EY Rank", "ROC", "ROC Rank",
+            "P/E", "Div. Yield", "NetDebt/EBIT", "12M Mom"
         ]
 
         # Use "grid" or "simple" for clean, universal cross-platform ASCII rendering

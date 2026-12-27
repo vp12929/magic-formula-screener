@@ -15,6 +15,7 @@ from magic_formula.filters.sector import SectorFilter
 from magic_formula.filters.market_cap import MarketCapFilter
 from magic_formula.filters.profitability import PositiveEarningsFilter
 from magic_formula.filters.capital_employed import MinCapitalEmployedFilter
+from magic_formula.filters.leverage import LeverageFilter
 
 
 class FilterChain(BaseFilter):
@@ -30,22 +31,26 @@ class FilterChain(BaseFilter):
         max_market_cap: Optional[Union[float, str]] = None,
         min_capital_employed: Union[float, str] = 10_000_000.0,
         cap_tier: Optional[str] = None,
+        max_net_debt_to_ebit: Optional[float] = None,
     ) -> "FilterChain":
         """
         Factory Method: Returns the standard Greenblatt filter pipeline
-        with configurable market cap boundaries/tier and minimum operating capital.
+        with configurable market cap boundaries/tier, minimum operating capital,
+        and optional balance-sheet leverage cap.
         """
         if cap_tier:
             mcap_filter = MarketCapFilter.from_tier(cap_tier)
         else:
             mcap_filter = MarketCapFilter(min_market_cap=min_market_cap, max_market_cap=max_market_cap)
 
-        filters = [
+        filters: List[BaseFilter] = [
             SectorFilter(),
             mcap_filter,
             PositiveEarningsFilter(),
             MinCapitalEmployedFilter(min_capital=min_capital_employed),
         ]
+        if max_net_debt_to_ebit is not None:
+            filters.append(LeverageFilter(max_net_debt_to_ebit=max_net_debt_to_ebit))
         return cls(filters)
 
     @property

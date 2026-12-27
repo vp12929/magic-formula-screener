@@ -70,3 +70,33 @@ def test_ranked_company_comparison():
     assert r1 < r2
     sorted_list = sorted([r2, r1])
     assert sorted_list[0].ticker == "AAA"
+
+
+def test_greenblatt_operational_nwc_fcf_and_leverage():
+    # Current Assets = 500, Cash = 200 -> Operating Current Assets = 300
+    # Current Liab = 200, Short-Term Debt = 50 -> Operating Current Liab = 150
+    # Operational NWC = 300 - 150 = 150
+    # Net Fixed Assets = 250 -> Capital Employed = 400
+    # Total Debt = 350, Cash = 200 -> Net Debt = 150 -> Net Debt/EBIT = 1.5x
+    fin = FinancialStatement(
+        ebit=100.0,
+        enterprise_value=1000.0,
+        market_cap=850.0,
+        net_income=75.0,
+        free_cash_flow=90.0,
+        current_assets=500.0,
+        current_liabilities=200.0,
+        cash_and_equivalents=200.0,
+        short_term_debt=50.0,
+        total_debt=350.0,
+        net_fixed_assets=250.0,
+    )
+
+    assert fin.operating_current_assets == 300.0
+    assert fin.operating_current_liabilities == 150.0
+    assert fin.net_working_capital == 150.0
+    assert fin.capital_employed == 400.0
+    assert pytest.approx(fin.return_on_capital, 0.001) == 0.25
+    assert pytest.approx(fin.fcf_yield, 0.001) == 0.09
+    assert fin.net_debt == 150.0
+    assert pytest.approx(fin.net_debt_to_ebit, 0.001) == 1.5

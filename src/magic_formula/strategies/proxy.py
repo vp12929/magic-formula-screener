@@ -37,11 +37,8 @@ class ProxyRankingStrategy(BaseRankingStrategy):
         # Quality proxy: Return on Assets
         roc_proxy = fin.return_on_assets
 
-        return MetricScores(
+        return self._build_scores(
+            fin=fin,
             earnings_yield=ey_proxy,
             return_on_capital=roc_proxy,
-            return_on_invested_capital=fin.return_on_assets,
-            pe_ratio=fin.pe_ratio,
-            ev_to_ebitda=fin.ev_to_ebitda,
-            dividend_yield=fin.dividend_yield,
         )

@@ -26,7 +26,9 @@ class CsvReporter(BaseReporter):
             writer = csv.writer(f)
             writer.writerow([
                 "Combined_Rank", "Ticker", "Company_Name", "Sector", "Industry",
-                "Market_Cap", "Earnings_Yield_Pct", "EY_Rank", "Return_On_Capital_Pct", "ROC_Rank", "PE_Ratio", "Dividend_Yield_Pct"
+                "Market_Cap", "Value_Yield_Pct", "EY_Rank", "Return_On_Capital_Pct",
+                "ROC_Rank", "PE_Ratio", "Dividend_Yield_Pct", "Net_Debt_To_EBIT",
+                "Momentum_12M_Pct", "Momentum_Rank"
             ])
             for r in results:
                 writer.writerow([
@@ -41,7 +43,10 @@ class CsvReporter(BaseReporter):
                     round(r.scores.return_on_capital * 100, 2),
                     r.roc_rank,
                     round(r.scores.pe_ratio, 2) if r.scores.pe_ratio else "N/A",
-                    round(r.dividend_yield * 100, 2) if r.dividend_yield else "N/A"
+                    round(r.dividend_yield * 100, 2) if r.dividend_yield else "N/A",
+                    round(r.scores.net_debt_to_ebit, 2) if r.scores.net_debt_to_ebit is not None else "N/A",
+                    round(r.scores.momentum_12m * 100, 2) if r.scores.momentum_12m is not None else "N/A",
+                    r.momentum_rank if r.momentum_rank is not None else "N/A",
                 ])
         print(f"Results exported successfully to: {self.output_path.resolve()}")
 

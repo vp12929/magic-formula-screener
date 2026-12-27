@@ -28,6 +28,8 @@ class MetricScores:
     pe_ratio: Optional[float] = None                    # P/E
     ev_to_ebitda: Optional[float] = None                # EV/EBITDA
     dividend_yield: Optional[float] = None              # Annual dividend yield
+    momentum_12m: Optional[float] = None                # 12-month price momentum
+    net_debt_to_ebit: Optional[float] = None            # Net Debt / EBIT leverage
 
 
 @dataclass
@@ -39,6 +41,7 @@ class RankedCompany:
     ey_rank: int = 0
     roc_rank: int = 0
     combined_rank: int = 0
+    momentum_rank: Optional[int] = None
 
     @property
     def ticker(self) -> str:
