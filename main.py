@@ -17,6 +17,7 @@ Usage Examples:
     python main.py --provider yahoo --backtest --start-date 2023-01-01 --end-date 2024-12-31 --limit 30 --export-csv
 """
 
+import os
 import sys
 import argparse
 import csv
@@ -136,6 +137,11 @@ def main():
         action="store_true",
         help="Export final results and comparison tables to CSV files.",
     )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Bypass the 24h local Yahoo Finance disk cache and re-fetch fresh data.",
+    )
 
     # Backtesting specific arguments
     parser.add_argument(
@@ -230,7 +236,7 @@ def main():
         data_provider = MockDataProvider()
         tickers = data_provider.get_all_tickers()[: args.limit]
     else:
-        data_provider = YahooFinanceProvider(cache_data=True)
+        data_provider = YahooFinanceProvider(cache_data=not args.no_cache)
         if args.universe == "sp500":
             tickers = UniverseLoader.get_sp500_tickers()[: args.limit]
         else:
@@ -349,4 +355,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user (Ctrl+C).")
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(130)
