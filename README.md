@@ -81,10 +81,13 @@ python main.py --provider yahoo --backtest --drip --start-date 2023-01-01 --end-
 
 # Sweep basket sizes (e.g. 10 to 50 with step 10) to find best Sharpe Ratio
 python main.py --provider yahoo --universe sp500 --limit 100 --backtest --drip --optimize-top 10 50 10 --optimize-by sharpe --export-csv
+
+# Backtest and compare ALL 4 strategies (strict, proxy, fcf, momentum) side-by-side
+python main.py --provider yahoo --universe sp500 --limit 500 --top 40 --backtest --drip --compare --optimize-by sharpe --export-csv
 ```
 
 ### 5. Running Unit Tests
 ```bash
 pytest -v tests/
 ```
-*(All 36 unit tests pass across models, filters, providers, strategies, portfolio, analyzer, backtest engine, and optimizer).*
+*(All 40 unit tests pass across models, filters, providers, strategies, portfolio, analyzer, backtest engine, optimizer, and strategy comparator).*

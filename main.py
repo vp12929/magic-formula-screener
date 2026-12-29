@@ -39,6 +39,28 @@ from magic_formula.reporters.console import ConsoleReporter
 from magic_formula.reporters.csv_reporter import CsvReporter
 from magic_formula.backtest.engine import BacktestEngine, BacktestResult
 from magic_formula.backtest.optimizer import BasketSizeOptimizer
+from magic_formula.backtest.comparator import StrategyBacktestComparator
+
+
+def _metrics_csv_row(result: BacktestResult) -> list:
+    """Formats standard backtest performance columns for summary CSV exports."""
+    m = result.metrics
+    return [
+        round(m.ending_equity, 2),
+        round(m.total_return_pct * 100, 2),
+        round(m.cagr * 100, 2),
+        round(m.annualized_volatility * 100, 2),
+        round(m.sharpe_ratio, 2),
+        round(m.max_drawdown_pct * 100, 2),
+        round(m.dividends_collected, 2),
+        round(m.alpha * 100, 2) if m.alpha is not None else "N/A",
+    ]
+
+
+_SUMMARY_METRICS_HEADER = [
+    "Ending_Equity", "Total_Return_Pct", "CAGR_Pct", "Volatility_Pct",
+    "Sharpe_Ratio", "Max_Drawdown_Pct", "Dividends_Collected", "Alpha_Pct",
+]
 
 
 def _export_equity_curve_csv(result: BacktestResult, csv_path: Path = Path("backtest_equity_curve.csv")) -> None:
@@ -201,6 +223,9 @@ def main():
 
     args = parser.parse_args()
 
+    if args.optimize_top is not None and args.compare:
+        parser.error("Cannot combine --compare and --optimize-top in one command. Run either --compare or --optimize-top.")
+
     if args.optimize_top is not None:
         args.backtest = True
         opt_start, opt_end, opt_step = args.optimize_top
@@ -276,7 +301,46 @@ def main():
             fee_per_trade=5.0,
         )
 
-        if args.optimize_top is not None:
+        if args.compare:
+            print(
+                f"Benchmark: {args.benchmark} | Comparing ALL 4 Strategies (strict, proxy, fcf, momentum) "
+                f"for Top {args.top} Stocks by {args.optimize_by.upper()} | DRIP: {'ON' if args.drip else 'OFF'}"
+            )
+            comparator = StrategyBacktestComparator(
+                data_provider=data_provider,
+                filter_chain=filter_chain,
+                initial_capital=args.capital,
+                risk_free_rate=0.03,
+                fee_per_trade=5.0,
+                objective=args.optimize_by,
+            )
+            comp_report = comparator.compare(
+                tickers=tickers,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                top_n=args.top,
+                rebalance_months=args.rebalance_months,
+                benchmark_ticker=args.benchmark,
+                drip=args.drip,
+            )
+            comp_report.print_summary()
+
+            if args.export_csv:
+                comp_csv = Path("backtest_strategy_comparison.csv")
+                with open(comp_csv, mode="w", newline="", encoding="utf-8") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(["Strategy_Key", "Strategy_Name", *_SUMMARY_METRICS_HEADER, "Is_Best"])
+                    for entry in comp_report.entries:
+                        writer.writerow([
+                            entry.key,
+                            entry.strategy_name,
+                            *_metrics_csv_row(entry.result),
+                            entry.key == comp_report.best_entry.key,
+                        ])
+                print(f"Strategy comparison exported successfully to: {comp_csv.resolve()}")
+                _export_equity_curve_csv(comp_report.best_entry.result)
+
+        elif args.optimize_top is not None:
             opt_start, opt_end, opt_step = args.optimize_top
             print(f"Benchmark: {args.benchmark} | Optimizing Top N: {opt_start}..{opt_end} (step {opt_step}) by {args.optimize_by.upper()} | DRIP: {'ON' if args.drip else 'OFF'}")
             optimizer = BasketSizeOptimizer(engine=engine, objective=args.optimize_by)
@@ -297,23 +361,12 @@ def main():
                 opt_csv = Path("backtest_optimization_summary.csv")
                 with open(opt_csv, mode="w", newline="", encoding="utf-8") as f:
                     writer = csv.writer(f)
-                    writer.writerow([
-                        "Top_N", "Avg_Held", "Ending_Equity", "Total_Return_Pct",
-                        "CAGR_Pct", "Volatility_Pct", "Sharpe_Ratio", "Max_Drawdown_Pct",
-                        "Alpha_Pct", "Is_Best",
-                    ])
+                    writer.writerow(["Top_N", "Avg_Held", *_SUMMARY_METRICS_HEADER, "Is_Best"])
                     for entry in report.entries:
-                        m = entry.result.metrics
                         writer.writerow([
                             entry.requested_top_n,
                             round(entry.avg_held, 1),
-                            round(m.ending_equity, 2),
-                            round(m.total_return_pct * 100, 2),
-                            round(m.cagr * 100, 2),
-                            round(m.annualized_volatility * 100, 2),
-                            round(m.sharpe_ratio, 2),
-                            round(m.max_drawdown_pct * 100, 2),
-                            round(m.alpha * 100, 2) if m.alpha is not None else "N/A",
+                            *_metrics_csv_row(entry.result),
                             entry.requested_top_n == report.best_entry.requested_top_n,
                         ])
                 print(f"Optimization summary exported successfully to: {opt_csv.resolve()}")
